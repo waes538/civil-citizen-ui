@@ -27,6 +27,7 @@ import { YesNo } from 'form/models/yesNo';
 import {Party} from 'models/party';
 import {PartyType} from 'models/partyType';
 import {CaseRole} from 'form/models/caseRoles';
+import {QualifiedStatementOfTruth} from 'models/generalApplication/QualifiedStatementOfTruth';
 
 jest.mock('../../../../../../main/modules/oidc');
 jest.mock('../../../../../../main/modules/draft-store/draftStoreService');
@@ -47,8 +48,7 @@ const mockSaveCaseData = saveDraftClaim as jest.Mock;
 const mockedSummaryRows = getSummarySections as jest.Mock;
 const mockSubmitApplication = submitApplication as jest.Mock;
 
-const mockClaim = new Claim();
-mockClaim.generalApplication = new GeneralApplication(new ApplicationType(ApplicationTypeOption.ADJOURN_HEARING));
+let mockClaim: Claim;
 
 describe('General Application - Check your answers', () => {
   const citizenRoleToken: string = config.get('citizenRoleToken');
@@ -58,6 +58,15 @@ describe('General Application - Check your answers', () => {
       .post('/o/token')
       .reply(200, {id_token: citizenRoleToken});
     jest.spyOn(launchDarkly, 'isGaForLipsEnabled').mockResolvedValue(true);
+  });
+
+  beforeEach(() => {
+    mockClaim = new Claim();
+    mockClaim.generalApplication = new GeneralApplication(new ApplicationType(ApplicationTypeOption.ADJOURN_HEARING));
+    mockGetCaseData.mockReset().mockResolvedValue(mockClaim);
+    mockSaveCaseData.mockReset().mockResolvedValue(undefined);
+    mockedSummaryRows.mockReset().mockReturnValue([]);
+    mockSubmitApplication.mockReset().mockResolvedValue(mockClaim);
   });
 
   describe('on GET', () => {
@@ -103,14 +112,16 @@ describe('General Application - Check your answers', () => {
       claim.applicant1.type = PartyType.ORGANISATION;
       claim.caseRole = CaseRole.APPLICANTSOLICITORONE;
       claim.generalApplication = new GeneralApplication(new ApplicationType(ApplicationTypeOption.ADJOURN_HEARING));
-      mockGetCaseData.mockImplementation(async () => mockClaim);
-      mockSubmitApplication.mockImplementation(() => mockClaim);
+      mockGetCaseData.mockImplementation(async () => claim);
+      mockSubmitApplication.mockImplementation(() => claim);
       await request(app)
         .post(GA_CHECK_ANSWERS_URL)
         .send({signed: 'yes', name: 'Mr Applicant', title: 'director'})
         .expect((res) => {
           expect(res.status).toBe(302);
         });
+      expect(claim.generalApplication.statementOfTruth).toBeInstanceOf(QualifiedStatementOfTruth);
+      expect(claim.generalApplication.statementOfTruth).toMatchObject({name: 'Mr Applicant', title: 'director'});
     });
 
     it('should redirect to submitted page if adjourn hearing and more than 14 days and with consent', async () => {
