@@ -92,6 +92,7 @@ describe('Agreement Reached Controller', () => {
 
   describe('on POST', () => {
     beforeEach(() => {
+      (draftStoreService.saveDraftClaim as jest.Mock).mockReset().mockResolvedValue(undefined);
       mockGetCaseData.mockImplementation(async () => {
         const claim = new Claim();
         claim.applicant1 = new Party();
